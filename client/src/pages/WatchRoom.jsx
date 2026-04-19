@@ -19,10 +19,17 @@ export default function WatchRoom() {
   const [videoInput,    setVideoInput]    = useState('');
   const [copied,        setCopied]        = useState(false);
   const [videoError,    setVideoError]    = useState('');
+  const [messages,      setMessages]      = useState([]);
+  const [chatInput,     setChatInput]     = useState('');
 
-  // Monotonic counter guarantees every event object is unique even within the same ms
-  const eventCounter = useRef(0);
+  const eventCounter  = useRef(0);
+  const chatBottomRef = useRef(null);
   const makeEvent = (obj) => ({ ...obj, _seq: ++eventCounter.current });
+
+  // ── Auto-scroll chat ──────────────────────────────────────────────────────
+  useEffect(() => {
+    chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
 
   // ── Socket lifecycle ──────────────────────────────────────────────────────
   useEffect(() => {
@@ -53,21 +60,20 @@ export default function WatchRoom() {
       setExternalEvent(makeEvent({ type: 'seek', currentTime })));
 
     socket.on('change_video', ({ videoId: newId }) => {
-      console.log('[WatchRoom] change_video received from server:', newId);
       setVideoId(newId);
       setExternalEvent(makeEvent({ type: 'change_video', videoId: newId }));
+    });
+
+    socket.on('new_message', (msg) => {
+      setMessages(prev => [...prev, msg]);
     });
 
     socket.on('user_joined', ({ participants: p }) => setParticipants(p));
     socket.on('user_left',   ({ participants: p }) => setParticipants(p));
 
-    socket.on('promoted_to_host', () => {
-      console.log('[WatchRoom] promoted to host');
-      setIsHost(true);
-    });
+    socket.on('promoted_to_host', () => setIsHost(true));
 
     socket.on('error', ({ message }) => {
-      console.error('[WatchRoom] socket error:', message);
       if (message.includes('video') || message.includes('host') || message.includes('Invalid')) {
         setVideoError(message);
         setTimeout(() => setVideoError(''), 4000);
@@ -88,14 +94,12 @@ export default function WatchRoom() {
   // ── Extract YouTube video ID ──────────────────────────────────────────────
   const extractVideoId = (raw) => {
     raw = raw.trim();
-    // Plain 11-char ID
     if (/^[a-zA-Z0-9_-]{11}$/.test(raw)) return raw;
     try {
       const url = new URL(raw);
       if (url.hostname.includes('youtube.com')) {
         const v = url.searchParams.get('v');
         if (v) return v;
-        // youtube.com/shorts/ID
         const parts = url.pathname.split('/').filter(Boolean);
         if (parts[0] === 'shorts' && parts[1]) return parts[1];
       }
@@ -111,9 +115,15 @@ export default function WatchRoom() {
       setVideoError('Invalid YouTube URL or ID. Example: https://youtube.com/watch?v=dQw4w9WgXcQ');
       return;
     }
-    console.log('[WatchRoom] emitting change_video:', id);
     socket.emit('change_video', { videoId: id });
     setVideoInput('');
+  };
+
+  // ── Chat ──────────────────────────────────────────────────────────────────
+  const handleSendMessage = () => {
+    if (!chatInput.trim()) return;
+    socket.emit('send_message', { message: chatInput.trim() });
+    setChatInput('');
   };
 
   const copyRoomId = () => {
@@ -179,6 +189,7 @@ export default function WatchRoom() {
         </main>
 
         <aside className="sidebar">
+          {/* Participants */}
           <div className="sidebar-panel">
             <h3 className="sidebar-heading">
               Participants
@@ -199,12 +210,41 @@ export default function WatchRoom() {
             </ul>
           </div>
 
-          <div className="sidebar-panel">
-            <h3 className="sidebar-heading">Share</h3>
-            <p className="share-hint">Send this ID to friends:</p>
-            <div className="share-box" onClick={copyRoomId} title="Click to copy">
-              <code>{roomId}</code>
-              <small>{copied ? 'Copied!' : 'Click to copy'}</small>
+          {/* Chat */}
+          <div className="chat-panel">
+            <h3 className="sidebar-heading">Chat</h3>
+
+            <div className="chat-messages">
+              {messages.length === 0 && (
+                <p className="chat-empty">No messages yet. Say hi 👋</p>
+              )}
+              {messages.map((msg, i) => (
+                <div
+                  key={i}
+                  className={`chat-msg ${msg.username === username ? 'chat-msg-mine' : ''}`}
+                >
+                  <span className="chat-author">{msg.username}</span>
+                  <div className="chat-bubble">{msg.message}</div>
+                  <span className="chat-time">
+                    {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
+              ))}
+              <div ref={chatBottomRef} />
+            </div>
+
+            <div className="chat-input-row">
+              <input
+                className="input input-dark chat-input"
+                placeholder="Type a message…"
+                value={chatInput}
+                onChange={e => setChatInput(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && handleSendMessage()}
+                maxLength={300}
+              />
+              <button className="btn btn-primary chat-send" onClick={handleSendMessage}>
+                ↑
+              </button>
             </div>
           </div>
 

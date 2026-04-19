@@ -53,7 +53,20 @@ export const initSocketHandler = (io) => {
         socket.emit('error', { message: 'Failed to join room' });
       }
     });
+    // ── send_message ──────────────────────────────────────────────────────
+    socket.on('send_message', ({ message }) => {
+      const { roomId, username } = socket.data;
+      if (!roomId || !message?.trim()) return;
 
+      const payload = {
+      username,
+      message: message.trim(),
+      timestamp: new Date().toISOString(),
+      };
+
+      // Broadcast to everyone in the room including sender
+      io.to(roomId).emit('new_message', payload);
+    });
     // ── play ─────────────────────────────────────────────────────────────
     socket.on('play', async ({ currentTime }) => {
       const { roomId } = socket.data;
