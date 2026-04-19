@@ -176,9 +176,35 @@ body { background: var(--bg); color: var(--text); min-height: 100dvh; }
 
 /* ── Responsive ──────────────────────────────────────────────────────── */
 @media (max-width: 680px) {
-  .sidebar { display: none; }
-  .video-bar { flex-direction: column; }
-  .player-col { padding: 10px; gap: 8px; }
+  .room-body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .sidebar {
+    width: 100%;
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+
+  .player-col {
+    padding: 10px;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .player-shell {
+    height: 220px;
+    flex: none;
+  }
+
+  .video-bar {
+    flex-direction: column;
+  }
+
+  .chat-messages {
+    max-height: 200px;
+  }
 }
 
 /* ── Host / viewer additions ─────────────────────────────────────────── */
